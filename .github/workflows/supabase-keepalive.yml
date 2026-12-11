@@ -42,3 +42,23 @@ jobs:
           # Anmeldeeinstellungen: E-Mail an, „Confirm email“ aus (mailer_autoconfirm)
           curl --fail-with-body -sS "$url/auth/v1/settings" -H "apikey: $key" \
             | jq '{email: .external.email, mailer_autoconfirm, disable_signup}'
+      - name: Tabellen aus supabase/migrations prüfen
+        run: |
+          url=$(jq -r .url supabase/project.json)
+          key=$(jq -r .anonKey supabase/project.json)
+          if [ -z "$url" ] || [ -z "$key" ]; then exit 0; fi
+          # Ohne Anmeldung ist jede Tabelle leer; ein Fehler heißt, das SQL-Skript wurde noch nicht ausgeführt
+          missing=0
+          for probe in "0003 decks?select=deck_id,data,changed_at" "0004 wishlist?select=printing_id" \
+                       "0005 wishlist?select=max_price" "0006 albums?select=user_id" \
+                       "0007 cloud_scan_usage?select=user_id" "0008 wishlist?select=foil"; do
+            set -- $probe
+            code=$(curl -sS -o body.json -w '%{http_code}' "$url/rest/v1/$2&limit=1" -H "apikey: $key" -H "Authorization: Bearer $key")
+            err=$(jq -r 'if type == "object" then .code // "" else "" end' body.json)
+            # PGRST205 / 42P01: Tabelle fehlt, 42703 / PGRST204: Spalte fehlt; andere Antworten (z. B. keine Leserechte) zählen als vorhanden
+            case "$err" in
+              PGRST205|42P01|42703|PGRST204) echo "FEHLT   $1  $2  ($(jq -c '{code,message}' body.json))"; missing=1 ;;
+              *) echo "OK      $1  $2  (HTTP $code)" ;;
+            esac
+          done
+          if [ $missing = 1 ]; then echo "::warning::Nicht alle SQL-Skripte aus supabase/migrations sind ausgeführt."; fi
