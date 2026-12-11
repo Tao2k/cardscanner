@@ -45,11 +45,17 @@ export class DeckSync {
     return `deckCursor:${this.userId}`;
   }
 
-  /** Decks eines anderen Kontos verschwinden vom Gerät; Decks von vor der Anmeldung werden hochgeladen. */
+  /**
+   * Decks eines anderen Kontos, die schon auf dem Server liegen, verschwinden vom Gerät. Noch nicht gesendete
+   * Decks (z. B. weil die Tabelle auf dem Server fehlte) bleiben und gehen an das neue Konto, statt verloren
+   * zu gehen. Decks von vor der Anmeldung werden hochgeladen.
+   */
   async prepare(): Promise<void> {
     const owner = await this.meta.getMeta<string>(OWNER_KEY);
-    if (owner && owner !== this.userId) await this.clearLocal();
-    else if (!owner) await this.store.markAllDirty();
+    if (owner && owner !== this.userId) {
+      await this.store.clearSynced();
+      await this.meta.setMeta(`deckCursor:${owner}`, undefined);
+    } else if (!owner) await this.store.markAllDirty();
     await this.meta.setMeta(OWNER_KEY, this.userId);
   }
 
@@ -76,13 +82,9 @@ export class DeckSync {
       const local = await this.store.get(row.deckId);
       if (local?.dirty) continue;
       if (row.deleted || !row.deck) {
-        if (local) {
-          await this.store.apply(row.deckId, undefined, row.changedAt);
-          changed = true;
-        }
+        if (local && (await this.store.apply(row.deckId, undefined, row.changedAt))) changed = true;
       } else if (!local || local.deleted || local.changedAt !== row.changedAt) {
-        await this.store.apply(row.deckId, row.deck, row.changedAt);
-        changed = true;
+        if (await this.store.apply(row.deckId, row.deck, row.changedAt)) changed = true;
       }
     }
     await this.meta.setMeta(this.cursorKey, latest ?? new Date(0).toISOString());
