@@ -69,17 +69,34 @@ export class DeckStore {
     await tx.done;
   }
 
-  /** Stand vom Server übernehmen (nur für Decks ohne eigene, noch nicht gesendete Änderung). */
-  async apply(deckId: string, deck: Deck | undefined, changedAt: string): Promise<void> {
-    const db = await this.db;
-    if (deck) await db.put(DECKS, { deckId, deck, deleted: false, dirty: false, changedAt } satisfies StoredDeck);
-    else await db.delete(DECKS, deckId);
+  /**
+   * Stand vom Server übernehmen. Wurde das Deck inzwischen auf dem Gerät geändert (noch nicht gesendet),
+   * bleibt die eigene Änderung stehen; false = nicht übernommen.
+   */
+  async apply(deckId: string, deck: Deck | undefined, changedAt: string): Promise<boolean> {
+    const tx = (await this.db).transaction(DECKS, 'readwrite');
+    const current: StoredDeck | undefined = await tx.store.get(deckId);
+    if (current?.dirty) {
+      await tx.done;
+      return false;
+    }
+    if (deck) await tx.store.put({ deckId, deck, deleted: false, dirty: false, changedAt } satisfies StoredDeck);
+    else await tx.store.delete(deckId);
+    await tx.done;
+    return true;
   }
 
   /** Alle Decks als neu markieren, z. B. vor dem ersten Abgleich eines Kontos. */
   async markAllDirty(): Promise<void> {
     const tx = (await this.db).transaction(DECKS, 'readwrite');
     for (let c = await tx.store.openCursor(); c; c = await c.continue()) if (!c.value.dirty) await c.update({ ...c.value, dirty: true });
+    await tx.done;
+  }
+
+  /** Entfernt alle Decks, die schon auf dem Server liegen; noch nicht gesendete bleiben. */
+  async clearSynced(): Promise<void> {
+    const tx = (await this.db).transaction(DECKS, 'readwrite');
+    for (let c = await tx.store.openCursor(); c; c = await c.continue()) if (!c.value.dirty) await c.delete();
     await tx.done;
   }
 

@@ -1,0 +1,2 @@
+- Behoben: Decks, die noch nicht gesichert waren, gehen beim Wechsel des Kontos nicht mehr verloren.
+- Behoben: Eine Änderung am Deck während des Abgleichs wird nicht mehr überschrieben.

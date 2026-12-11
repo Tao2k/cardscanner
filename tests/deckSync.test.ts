@@ -115,4 +115,43 @@ describe('Decks mit dem Server abgleichen', () => {
     await other.prepare();
     expect(await store.list()).toEqual([]);
   });
+
+  it('behält bei einem Kontowechsel Decks, die noch nicht auf dem Server sind', async () => {
+    const name = `decks-${dbCounter++}`;
+    const store = new DeckStore(name);
+    const outbox = new Outbox(name);
+    const remote = new FakeRemote();
+    const first = new DeckSync(store, remote, 'u1', outbox);
+    await first.prepare();
+    await store.save(deck('d1', 'gesendet'));
+    await first.sync();
+    // Danach fehlt die Tabelle: dieses Deck kommt nicht mehr an
+    await store.save(deck('d2', 'nur auf dem Gerät'));
+    const other = new DeckSync(store, new FakeRemote(), 'u2', outbox);
+    await other.prepare();
+    expect((await store.list()).map((d) => d.name)).toEqual(['nur auf dem Gerät']);
+    expect(await store.pending()).toHaveLength(1);
+  });
+
+  it('überschreibt keine Änderung, die während des Abgleichs passiert', async () => {
+    const remote = new FakeRemote();
+    const a = device(remote);
+    const b = device(remote);
+    await a.store.save(deck('d1', 'alt'));
+    await a.sync.sync();
+    await b.sync.sync();
+    await a.store.save(deck('d1', 'neu auf A'));
+    await a.sync.sync();
+    // B ändert das Deck genau zwischen Lesen und Übernehmen des Serverstands
+    const get = b.store.get.bind(b.store);
+    b.store.get = async (id) => {
+      const local = await get(id);
+      await b.store.save(deck('d1', 'neu auf B'));
+      return local;
+    };
+    expect(await b.sync.sync()).toBe(false);
+    b.store.get = get;
+    expect((await b.store.list())[0].name).toBe('neu auf B');
+    expect(await b.store.pending()).toHaveLength(1);
+  });
 });
