@@ -334,7 +334,6 @@ button.link { background: none; color: var(--accent-text); padding: 0 0 0 6px; m
   width: min(calc(100% - 32px), calc(var(--n) * 84px + 12px)); margin: 4px auto max(10px, env(safe-area-inset-bottom));
   border-radius: 999px; background: var(--bar); backdrop-filter: blur(20px) saturate(1.6); -webkit-backdrop-filter: blur(20px) saturate(1.6);
   box-shadow: 0 0 0 1px var(--border), 0 10px 28px rgba(22, 19, 26, 0.14); }
-.tabs.three { --n: 3; }
 .tab-lens { position: absolute; top: 6px; bottom: 6px; left: 6px; width: calc((100% - 12px) / var(--n)); border-radius: 999px; background: var(--accent);
   transform: translateX(calc(var(--tab) * 100%)); transition: transform 360ms var(--ease-out), opacity 200ms ease; pointer-events: none; }
 .tabs.no-lens .tab-lens { opacity: 0; transition: opacity 200ms ease; }
@@ -984,11 +983,25 @@ button.album-toggle.icon.on { background: var(--accent); color: var(--on-accent)
 
 .meta-lists-head { margin: 14px 0 0; font-size: 1.05rem; }
 .meta-lists { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.meta-list { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px; border-radius: 14px; background: var(--surface); }
-.meta-list > span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.meta-list { display: flex; flex-direction: column; border-radius: 14px; background: var(--surface); }
+.meta-list-row { display: flex; align-items: center; gap: 4px; padding: 4px 8px 4px 0; }
+button.meta-list-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 12px; background: transparent; color: inherit; text-align: left; border-radius: 14px; font: inherit; }
+.meta-list-toggle > span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .meta-list strong { font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.meta-list small { font-size: 0.76rem; color: var(--muted); }
-.meta-list button { flex: none; background: var(--raised); }
+.meta-list small { font-size: 0.76rem; color: var(--muted); font-weight: 400; }
+.meta-list-row > button.small { flex: none; background: var(--raised); }
+.meta-chevron { flex: none; color: var(--muted); transition: transform 220ms var(--ease-out); }
+.meta-list.open .meta-chevron { transform: rotate(180deg); }
+.meta-list-cards { padding: 4px 12px 14px; animation: meta-open 240ms var(--ease-out); }
+.meta-list-cards h4 { margin: 14px 0 2px; font-size: 0.86rem; display: flex; gap: 6px; align-items: baseline; }
+.meta-list-cards h4 small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.meta-grid.wide { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.meta-tile.field img { aspect-ratio: 88 / 63; }
+.meta-tile.banned img { opacity: 0.45; }
+.meta-banned { position: absolute; top: 4px; left: 4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--down); color: #fff; }
+.meta-banned svg { width: 14px; height: 14px; }
+@keyframes meta-open { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .meta-list-cards { animation: none; } .meta-chevron { transition: none; } }
 .meta-place { flex: none; min-width: 34px; text-align: center; font-size: 0.95rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 .meta-place.top { color: var(--text); }
 .meta-place.first { color: var(--warn); }
@@ -1019,3 +1032,58 @@ button.album-toggle.icon.on { background: var(--accent); color: var(--on-accent)
 .banner.undo { align-items: center; justify-content: space-between; gap: 8px; }
 .banner.undo button.link { min-height: 44px; padding: 0 4px; font-weight: 600; text-decoration: none; }
 .add-card { min-height: 72dvh; }
+
+/* Tab „Meta“: meistgespielte Karten der Turnierdecks und ihre Platzierung */
+.meta-head { gap: 10px; }
+button.meta-legend { display: flex; align-items: center; gap: 12px; padding: 4px; margin: -4px; background: transparent; color: inherit; text-align: left; border-radius: 14px; font: inherit; }
+.meta-legend img, .meta-legend-all { flex: none; width: 44px; height: 44px; border-radius: 10px; object-fit: cover; object-position: top; }
+.meta-legend-all { display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); }
+.meta-legend > span:not(.meta-legend-all) { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.meta-legend strong { font-family: var(--font-display); font-size: 1.35rem; font-weight: 750; letter-spacing: -0.03em; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-legend small { font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.meta-scatter { position: relative; padding: 0 0 14px 14px; }
+.meta-scatter svg { display: block; width: 100%; height: auto; overflow: visible; }
+.meta-zone { fill: var(--success-soft); }
+.meta-axis { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 4; }
+.meta-dot { fill: var(--muted); opacity: 0.75; cursor: pointer; stroke: var(--surface); stroke-width: 1.5; }
+.meta-dot.up { fill: var(--success-text); opacity: 0.9; }
+.meta-dot.down { fill: var(--down); opacity: 0.85; }
+.meta-dot:focus-visible { outline: none; stroke: var(--accent); stroke-width: 3; }
+.meta-axis-y, .meta-axis-x { position: absolute; font-size: 0.68rem; color: var(--muted); font-weight: 600; }
+.meta-axis-y { left: 0; top: 50%; transform: translate(-30%, -50%) rotate(-90deg); white-space: nowrap; }
+.meta-axis-x { right: 0; bottom: 0; }
+.meta-sort { align-self: flex-start; min-width: 120px; }
+.meta-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-card); overflow: hidden; }
+.meta-cards li + li { border-top: 1px solid var(--sep); }
+button.meta-card { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; background: transparent; color: inherit; text-align: left; border-radius: 0; font: inherit; }
+.meta-rank { flex: none; width: 22px; text-align: center; font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meta-card img { flex: none; width: 38px; aspect-ratio: 63 / 88; object-fit: cover; border-radius: 4px; background: var(--raised); }
+.meta-card img.field { width: 52px; aspect-ratio: 88 / 63; }
+.meta-card-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.meta-card-name strong { font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-card-name small { font-size: 0.74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meta-bar { display: block; height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.meta-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.meta-gain { flex: none; min-width: 58px; text-align: center; padding: 4px 8px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.meta-gain.up { background: var(--success-soft); color: var(--success-text); }
+.meta-gain.down { background: var(--down-soft); color: var(--down); }
+.meta-gain.flat { background: var(--raised); color: var(--muted); }
+.meta-gain.none { color: var(--muted); }
+.meta-legends ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.meta-legends li button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 6px 10px 6px 6px; background: transparent; color: inherit; text-align: left; border-radius: 12px; font: inherit; }
+.meta-legends li button.active { background: var(--accent-soft); }
+.meta-legends li img, .meta-legends .meta-legend-all { flex: none; width: 40px; height: 40px; border-radius: 9px; object-fit: cover; object-position: top; }
+.meta-legends li strong { flex: 1; }
+.meta-legends li small { font-variant-numeric: tabular-nums; }
+.meta-card-big { display: block; width: min(56vw, 240px); aspect-ratio: 63 / 88; object-fit: cover; margin: 0 auto; border-radius: 12px; box-shadow: 0 8px 28px rgba(22, 19, 26, 0.25); }
+.meta-card-big.field { width: min(80vw, 340px); aspect-ratio: 88 / 63; }
+.meta-card-sheet h2 { text-align: center; }
+.meta-sum .gain.up strong { color: var(--success-text); }
+.meta-sum .gain.down strong { color: var(--down); }
+.meta-card-legends { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.meta-card-legends li { display: grid; grid-template-columns: 32px 1fr 70px 40px; align-items: center; gap: 10px; font-size: 0.86rem; }
+.meta-card-legends img { width: 32px; height: 32px; border-radius: 7px; object-fit: cover; object-position: top; }
+.meta-card-legends strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.meta-card-legends small { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meta-list-toggle small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta-card-legends .meta-bar { background: var(--surface); }
