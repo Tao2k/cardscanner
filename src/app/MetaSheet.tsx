@@ -29,6 +29,7 @@ export function MetaSheet(props: {
   const { deck, stats, pool, owned, priceOf, onApply, onClose } = props;
   const [preferOwned, setPreferOwned] = useState(false);
   const [allLists, setAllLists] = useState(false);
+  const [openList, setOpenList] = useState<string | null>(null);
   const built = useMemo(() => buildFromMeta(deck, stats, pool, { owned, preferOwned }), [deck, stats, pool, owned, preferOwned]);
   const missing = missingCount(built, owned);
   const value = deckValue(built, pool, priceOf);
@@ -127,6 +128,9 @@ export function MetaSheet(props: {
                 list={list}
                 champion={championOf(list, stats, pool)}
                 banned={bannedInList(list, pool)}
+                pool={pool}
+                open={openList === list.id}
+                onToggle={() => setOpenList(openList === list.id ? null : list.id)}
                 onApply={() => {
                   onApply(deckFromList(deck, list, stats.legend, pool));
                   onClose();
@@ -155,40 +159,119 @@ function championOf(list: MetaDeck, stats: MetaStats, pool: DeckPool): DeckCard 
   return best?.card;
 }
 
-function ListRow({ list, champion, banned, onApply }: { list: MetaDeck; champion?: DeckCard; banned: DeckCard[]; onApply(): void }) {
+function ListRow(props: {
+  list: MetaDeck;
+  champion?: DeckCard;
+  banned: DeckCard[];
+  pool: DeckPool;
+  open: boolean;
+  onToggle(): void;
+  onApply(): void;
+}) {
+  const { list, champion, banned, pool, open, onToggle, onApply } = props;
   return (
-    <li class="meta-list">
-      <b class={`meta-place${list.place === 1 ? ' first' : list.place && list.place <= 8 ? ' top' : ''}`}>{list.place ? `${list.place}.` : '–'}</b>
-      <span>
-        <strong>{list.event}</strong>
-        <small>
-          {day(list.date)}
-          {champion ? ` · ${champion.title ?? champion.name}` : ''}
-        </small>
-        {banned.length > 0 && (
-          <small class="banned" title={`Gesperrt: ${names(banned)}. Beim Übernehmen bleiben ihre Plätze leer.`}>
-            {banned.length === 1 ? `${label(banned[0])} gesperrt` : `${banned.length} gesperrte Karten`}
-          </small>
-        )}
-      </span>
-      <button
-        class="small"
-        onClick={onApply}
-        aria-label={`Deck vom ${list.place ? `${list.place}. Platz ` : ''}${list.event} übernehmen${banned.length ? `, ohne gesperrte Karten: ${names(banned)}` : ''}`}
-      >
-        Übernehmen
-      </button>
+    <li class={`meta-list${open ? ' open' : ''}`}>
+      <div class="meta-list-row">
+        <button class="meta-list-toggle" aria-expanded={open} onClick={onToggle}>
+          <b class={`meta-place${list.place === 1 ? ' first' : list.place && list.place <= 8 ? ' top' : ''}`}>{list.place ? `${list.place}.` : '–'}</b>
+          <span>
+            <strong>{list.event}</strong>
+            <small>
+              {day(list.date)}
+              {champion ? ` · ${champion.title ?? champion.name}` : ''}
+            </small>
+            {banned.length > 0 && (
+              <small class="banned" title={`Gesperrt: ${names(banned)}. Beim Übernehmen bleiben ihre Plätze leer.`}>
+                {banned.length === 1 ? `${label(banned[0])} gesperrt` : `${banned.length} gesperrte Karten`}
+              </small>
+            )}
+          </span>
+          <svg class="meta-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button
+          class="small"
+          onClick={onApply}
+          aria-label={`Deck vom ${list.place ? `${list.place}. Platz ` : ''}${list.event} übernehmen${banned.length ? `, ohne gesperrte Karten: ${names(banned)}` : ''}`}
+        >
+          Übernehmen
+        </button>
+      </div>
+      {open && <ListCards list={list} pool={pool} />}
     </li>
   );
 }
 
-function MetaTile({ card, n, have, rate, champ }: { card: DeckCard; n: number; have: number; rate: number; champ?: boolean }) {
+/** Komplette Turnierliste: Legende und Champion, Hauptdeck, Runen, Battlefields, Side Deck. */
+export function ListCards({ list, pool }: { list: MetaDeck; pool: DeckPool }) {
+  const group = (board: Record<string, number>) => {
+    const out = new Map<string, { card: DeckCard; n: number }>();
+    for (const [printingId, n] of Object.entries(board)) {
+      const card = pool.cardOf(printingId);
+      if (!card || !(n > 0)) continue;
+      const e = out.get(card.id) ?? { card, n: 0 };
+      e.n += n;
+      out.set(card.id, e);
+    }
+    return [...out.values()];
+  };
+  const all = group(list.cards);
+  const legend = all.filter((e) => e.card.kind === 'legend');
+  const champion = all
+    .filter((e) => e.card.champion && legend.some((l) => l.card.championOf === e.card.championOf))
+    .sort((a, b) => b.n - a.n)[0];
+  const main = all.filter((e) => e.card.kind !== 'legend' && e.card.kind !== 'rune' && e.card.kind !== 'battlefield').sort((a, b) => byKind(a.card, b.card));
+  const runes = all.filter((e) => e.card.kind === 'rune').sort((a, b) => b.n - a.n || a.card.id.localeCompare(b.card.id));
+  const fields = all.filter((e) => e.card.kind === 'battlefield');
+  const side = group(list.side ?? {}).sort((a, b) => byKind(a.card, b.card));
+  const count = (cards: { n: number }[]) => cards.reduce((s, e) => s + e.n, 0);
+  const tile = ({ card, n }: { card: DeckCard; n: number }, champ = false) => (
+    <MetaTile key={card.id} card={card} n={n} have={n} champ={champ} banned={!!card.banned} />
+  );
+  return (
+    <div class="meta-list-cards">
+      <div class="meta-grid">
+        {legend.map((e) => tile(e, true))}
+        {main.map((e) => tile(e, e === champion))}
+      </div>
+      {runes.length > 0 && (
+        <>
+          <h4>
+            Runen <small>{count(runes)}</small>
+          </h4>
+          <div class="meta-grid">{runes.map((e) => tile(e))}</div>
+        </>
+      )}
+      {fields.length > 0 && (
+        <>
+          <h4>Battlefields</h4>
+          <div class="meta-grid wide">{fields.map((e) => tile(e))}</div>
+        </>
+      )}
+      {side.length > 0 && (
+        <>
+          <h4>
+            Side Deck <small>{count(side)}</small>
+          </h4>
+          <div class="meta-grid">{side.map((e) => tile(e))}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function MetaTile({ card, n, have, rate, champ, banned }: { card: DeckCard; n: number; have: number; rate?: number; champ?: boolean; banned?: boolean }) {
   const lacking = Math.max(0, n - have);
   return (
-    <span class={`meta-tile${lacking === n ? ' lacking' : ''}${champ ? ' champ' : ''}`} title={`${card.id}: ${n}×, in ${pct(rate)} der Listen${lacking ? `, ${lacking} fehlen dir` : ''}`}>
+    <span
+      class={`meta-tile${lacking === n ? ' lacking' : ''}${champ ? ' champ' : ''}${banned ? ' banned' : ''}${card.kind === 'battlefield' ? ' field' : ''}`}
+      title={`${card.id}: ${n}×${rate !== undefined ? `, in ${pct(rate)} der Listen` : ''}${banned ? ', gesperrt' : ''}${lacking ? `, ${lacking} fehlen dir` : ''}`}
+    >
       <img src={card.printing.thumbUrl ?? card.printing.imageUrl} alt={card.id} loading="lazy" />
       <b class="meta-n">{n}×</b>
-      <small class="meta-rate">{pct(rate)}</small>
+      {rate !== undefined && <small class="meta-rate">{pct(rate)}</small>}
+      {banned && <i class="meta-banned">{banIcon}</i>}
       {lacking > 0 && lacking < n && <i class="meta-lack">−{lacking}</i>}
     </span>
   );

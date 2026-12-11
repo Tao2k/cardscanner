@@ -16,6 +16,7 @@ import { loadPrefs, savePrefs, type Prefs } from './prefs';
 import { Recognizer } from './recognizer';
 import { ScanView } from './ScanView';
 import { CollectionView } from './CollectionView';
+import { MetaView } from './MetaView';
 import { PriceView } from './PriceView';
 import { CommunityView, WishlistView, takeInvite } from './TradeView';
 import { DECK_ICON_PATH, DeckView } from './DeckView';
@@ -44,7 +45,7 @@ export interface Catalogs {
   compareRefs(gameId: string, printingId: string): string[];
 }
 
-type Tab = 'scan' | 'collection' | 'prices' | 'community' | 'profile';
+type Tab = 'scan' | 'collection' | 'prices' | 'meta' | 'community' | 'profile';
 /** Bereiche im Tab „Sammlung“: Karten (Binder/Liste), Decks und Wunschliste. */
 type Shelf = 'cards' | 'decks' | 'wishlist';
 
@@ -288,6 +289,7 @@ export function App() {
         {tab === 'prices' && catalogs && (
           <PriceView items={items} catalogs={catalogs} histories={histories} prefs={prefs} setPrefs={setPrefs} fresh={freshAlerts} />
         )}
+        {tab === 'meta' && catalogs && <MetaView catalogs={catalogs} gameId={prefs.gameId} />}
         {tab === 'community' && catalogs && account.signedIn && (
           <CommunityView items={items} catalogs={catalogs} invite={invite} onInviteUsed={() => setInvite(null)} />
         )}
@@ -300,9 +302,9 @@ export function App() {
         )}
       </main>
       <nav
-        class={`tabs ${account.signedIn ? 'four' : 'three'}${tab === 'profile' ? ' no-lens' : ''}`}
+        class={`tabs${tab === 'profile' ? ' no-lens' : ''}`}
         aria-label="Bereiche"
-        style={{ '--tab': Math.max(0, (['scan', 'collection', 'prices', 'community'] as Tab[]).indexOf(tab)) }}
+        style={{ '--n': account.signedIn ? 5 : 4, '--tab': Math.max(0, (['scan', 'collection', 'prices', 'meta', 'community'] as Tab[]).indexOf(tab)) }}
       >
         {/* Violette Linse hinter dem aktiven Symbol; gleitet beim Tabwechsel hinüber, beim Profil blendet sie aus */}
         <span class="tab-lens" aria-hidden="true" />
@@ -342,6 +344,9 @@ export function App() {
         >
           {tabIcon(<path d="M3 17l6-6 4 4 8-8M15 7h6v6" />)}
           {alerts.length > 0 && <span class="count accent">{alerts.length}</span>}
+        </button>
+        <button data-tab="meta" class={tab === 'meta' ? 'active' : ''} aria-label="Meta" aria-current={tab === 'meta' ? 'page' : undefined} onClick={() => setTab('meta')}>
+          {tabIcon(<path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 20h6M10 17h4" />)}
         </button>
         {account.signedIn && (
           <button data-tab="community" class={tab === 'community' ? 'active' : ''} aria-label="Community" aria-current={tab === 'community' ? 'page' : undefined} onClick={() => setTab('community')}>
