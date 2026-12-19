@@ -44,7 +44,9 @@ interface Candidate {
   key: string;
   id: string;
   dtype: string;
-  kind: 'dino' | 'clip' | 'siglip';
+  kind: 'dino' | 'clip' | 'siglip' | 'pooled';
+  /** Eingabegröße (Quadrat), falls das Modell nicht mit 224 arbeitet (z. B. MobileCLIP 256) */
+  size?: number;
   /** crop: Quadrat + Mitte ausschneiden (wie bisher), full: ganzes Quadrat, aspect: Kartenformat ohne Rand */
   prep: Prep;
   /** Register-Token nach dem Klassen-Token (DINOv3: 4) */
@@ -65,6 +67,11 @@ const CANDIDATES: Candidate[] = [
   { key: 'siglip-b16', id: 'Xenova/siglip-base-patch16-224', dtype: 'q8', kind: 'siglip', prep: 'full' },
   { key: 'siglip-b16-fp16', id: 'Xenova/siglip-base-patch16-224', dtype: 'fp16', kind: 'siglip', prep: 'full' },
   { key: 'siglip2-b16', id: 'onnx-community/siglip2-base-patch16-224-ONNX|onnx-community/siglip2-base-patch16-224', dtype: 'q8', kind: 'siglip', prep: 'full' },
+  // Dezember 2026: kleine Modelle, die aufs Handy passen und noch nicht verglichen wurden
+  { key: 'mobileclip-s2', id: 'Xenova/mobileclip_s2', dtype: 'q8', kind: 'clip', prep: 'full', size: 256 },
+  { key: 'mobileclip-b', id: 'Xenova/mobileclip_b', dtype: 'q8', kind: 'clip', prep: 'full', size: 224 },
+  { key: 'dinov3-convnext-tiny', id: 'onnx-community/dinov3-convnext-tiny-pretrain-lvd1689m-ONNX', dtype: 'q8', kind: 'pooled', prep: 'full' },
+  { key: 'dinov3-convnext-small', id: 'onnx-community/dinov3-convnext-small-pretrain-lvd1689m-ONNX', dtype: 'q8', kind: 'pooled', prep: 'full' },
 ];
 
 interface Vectors {
@@ -98,7 +105,8 @@ async function createBenchEmbedder(c: Candidate, threads?: number): Promise<Benc
   const patch = id.includes('dinov2') ? 14 : 16;
   if (c.prep !== 'crop') {
     ip.do_center_crop = false;
-    ip.size = c.prep === 'aspect' ? { height: patch * 22, width: patch * 16 } : { height: 224, width: 224 };
+    const side = c.size ?? 224;
+    ip.size = c.prep === 'aspect' ? { height: patch * 22, width: patch * 16 } : { height: side, width: side };
   }
   const opts: Record<string, unknown> = { dtype: c.dtype };
   if (threads) opts.session_options = { intraOpNumThreads: threads, interOpNumThreads: 1 };
@@ -111,6 +119,15 @@ async function createBenchEmbedder(c: Candidate, threads?: number): Promise<Benc
       const out = await model(await processor(raw));
       if (c.kind === 'clip') return { cls: l2normalize(Float32Array.from(out.image_embeds.data)) };
       if (c.kind === 'siglip') return { cls: l2normalize(Float32Array.from(out.pooler_output.data)) };
+      if (c.kind === 'pooled') {
+        if (out.pooler_output) return { cls: l2normalize(Float32Array.from(out.pooler_output.data)) };
+        // Ohne pooler_output: Mittel über alle Bildfelder von [1, C, H, W]
+        const [, ch, h, w] = out.last_hidden_state.dims as number[];
+        const d = out.last_hidden_state.data as Float32Array;
+        const v = new Float32Array(ch);
+        for (let k = 0; k < ch; k++) for (let j = 0; j < h * w; j++) v[k] += d[k * h * w + j];
+        return { cls: l2normalize(v) };
+      }
       const hidden = out.last_hidden_state; // [1, tokens, dim]
       const [, tokens, dim] = hidden.dims as number[];
       const data = hidden.data as Float32Array;
@@ -139,7 +156,7 @@ function modelSize(c: Candidate): string {
   const dir = c.id.split('|').map((id) => path.join(MODEL_DIR, ...id.split('/'), 'onnx')).find((d) => existsSync(d));
   if (!dir) return '?';
   const suffix = c.dtype === 'fp32' ? '' : `_${c.dtype === 'q8' ? 'quantized' : c.dtype}`;
-  const names = readdirSync(dir).filter((f) => f.endsWith(`${suffix}.onnx`) && (c.kind === 'dino' || f.includes('vision')) && (suffix || !f.includes('_')));
+  const names = readdirSync(dir).filter((f) => f.endsWith(`${suffix}.onnx`) && (c.kind === 'dino' || c.kind === 'pooled' || f.includes('vision')) && (suffix || !f.includes('_')));
   const bytes = names.reduce((s, f) => s + statSync(path.join(dir, f)).size + (existsSync(path.join(dir, `${f}_data`)) ? statSync(path.join(dir, `${f}_data`)).size : 0), 0);
   return bytes ? `${(bytes / 2 ** 20).toFixed(0)} MB` : '?';
 }
